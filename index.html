@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Headline Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0f172a; /* slate-900 */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-news {
+            font-family: 'Merriweather', serif;
+        }
+
+        /* --- UI & Layout --- */
+        .editor-workspace {
+            background-image: radial-gradient(circle at 50% 0%, #1e293b 0%, #0f172a 100%);
+        }
+
+        .draft-canvas {
+            background-color: #ffffff;
+            color: #1e293b;
+            border-radius: 12px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), inset 0 0 10px rgba(0,0,0,0.05);
+            position: relative;
+        }
+
+        /* The bland text that needs replacing */
+        .bland-phrase {
+            display: inline-block;
+            border-bottom: 3px dashed #cbd5e1;
+            color: #64748b;
+            padding: 0 4px;
+            margin: 0 2px;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .bland-phrase.active {
+            border-bottom-color: #3b82f6;
+            background-color: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+            border-radius: 4px 4px 0 0;
+        }
+
+        /* The high-level vocabulary replacing the bland phrase */
+        .upgraded-word {
+            display: inline-block;
+            color: #10b981; /* emerald-500 */
+            font-weight: 700;
+            padding: 0 4px;
+            border-radius: 4px;
+            margin: 0 2px;
+            background-color: #ecfdf5;
+            animation: textPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes textPop {
+            0% { transform: scale(0.5); opacity: 0; }
+            80% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* --- Word Cloud Pills --- */
+        .word-pill {
+            background: linear-gradient(135deg, #3b82f6, #2563eb); /* blue-500 to blue-600 */
+            color: white;
+            font-weight: 600;
+            padding: 12px 24px;
+            border-radius: 9999px;
+            font-size: 1.125rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+            border: 2px solid #60a5fa; /* blue-400 */
+            cursor: pointer;
+            user-select: none;
+            transition: transform 0.1s, box-shadow 0.2s, opacity 0.3s;
+            touch-action: manipulation;
+        }
+
+        .word-pill:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Flight Animation */
+        .flying-pill {
+            position: fixed;
+            z-index: 100;
+            background: #10b981; /* emerald-500 */
+            color: white;
+            font-weight: 700;
+            border-radius: 9999px;
+            box-shadow: 0 15px 25px rgba(16, 185, 129, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            margin: 0 !important;
+        }
+
+        /* Error Shake */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            40% { transform: translateX(6px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+            border-color: #fca5a5 !important;
+        }
+
+        /* Sparkle Effects */
+        .sparkle {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #10b981; /* emerald-500 */
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0;
+        }
+
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Typewriter cursor for the header */
+        .cursor-blink {
+            display: inline-block;
+            width: 8px;
+            height: 1.2em;
+            background-color: #3b82f6;
+            vertical-align: middle;
+            margin-left: 4px;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    </style>
+</head>
+<body class="p-2 sm:p-4 gap-4 max-w-2xl mx-auto w-full">
+
+    <!-- Header -->
+    <header class="bg-slate-800 rounded-2xl p-4 flex justify-between items-center shadow-lg border border-slate-700 shrink-0 z-20">
+        <div class="flex items-center gap-3 text-blue-400">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+            <div>
+                <h1 class="font-bold text-lg sm:text-xl tracking-tight leading-none">CMS: Draft Mode</h1>
+                <span class="text-[10px] text-slate-400 uppercase tracking-widest font-mono">The Headline Editor</span>
+            </div>
+        </div>
+        <div class="bg-slate-900 text-blue-400 px-3 py-1.5 rounded-lg border border-slate-700 font-bold text-sm" id="progress-tracker">
+            Draft 1/7
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 w-full editor-workspace rounded-3xl border-4 border-slate-800 flex flex-col relative overflow-hidden shadow-2xl">
+        
+        <!-- Top Half: The Draft Canvas -->
+        <section class="flex-1 p-4 sm:p-6 flex flex-col justify-center items-center relative z-10">
+            <div class="w-full max-w-lg draft-canvas p-6 sm:p-8 flex flex-col">
+                <div class="flex items-center gap-2 border-b border-slate-200 pb-3 mb-6">
+                    <div class="w-3 h-3 rounded-full bg-red-400"></div>
+                    <div class="w-3 h-3 rounded-full bg-amber-400"></div>
+                    <div class="w-3 h-3 rounded-full bg-green-400"></div>
+                    <span class="ml-2 text-xs font-mono text-slate-400 uppercase tracking-widest">Review.txt</span>
+                </div>
+                
+                <h2 id="headline-text" class="font-news text-2xl sm:text-3xl md:text-4xl font-bold leading-relaxed text-center">
+                    <!-- Text injected via JS -->
+                </h2>
+            </div>
+        </section>
+
+        <!-- Bottom Half: The Word Cloud Bank -->
+        <section class="bg-slate-800/80 backdrop-blur-md border-t border-slate-700 p-5 sm:p-6 shrink-0 relative z-20 pb-safe">
+            <p class="text-center text-xs font-bold text-blue-400 uppercase tracking-widest mb-4">
+                Select high-level synonym
+            </p>
+            
+            <div id="word-cloud" class="flex flex-wrap justify-center items-center gap-3 sm:gap-4 min-h-[120px]">
+                <!-- Word pills injected via JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Success Completion Modal -->
+    <div id="end-modal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-50 hidden flex-col items-center justify-center p-6">
+        <div class="bg-slate-800 border-2 border-blue-500 rounded-3xl p-8 max-w-sm w-full text-center shadow-[0_0_40px_rgba(59,130,246,0.3)] transform scale-95 transition-transform duration-300" id="modal-content">
+            <div class="text-7xl mb-6">📰</div>
+            <h2 class="text-3xl font-bold text-white mb-2">Publish Ready!</h2>
+            <p class="text-slate-400 mb-8 font-medium">You successfully upgraded all the headlines with rich, high-level vocabulary.</p>
+            <button onclick="location.reload()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl transition-colors shadow-[0_6px_0_#2563eb] text-lg active:translate-y-1 active:shadow-none uppercase tracking-widest">
+                Edit New Article
+            </button>
+        </div>
+    </div>
+
+    <!-- --- STREAMING_CHUNK: Logic & Audio --- -->
+    <script>
+        // --- GAME DATA ---
+        // Sourced from "Exercise 3: Look at the bold words. Write the sentences. Use words from the box with a similar meaning."
+        const editorData = [
+            {
+                prefix: "We ",
+                blandPhrase: "didn't go",
+                suffix: " to the concert.",
+                targetWord: "missed",
+                distractors: ["galvanized", "irritating", "ominous"]
+            },
+            {
+                prefix: "The concert was ",
+                blandPhrase: "excellent",
+                suffix: ".",
+                targetWord: "superb",
+                distractors: ["excessive", "ominous", "unremarkable"]
+            },
+            {
+                prefix: "There was a ",
+                blandPhrase: "large group of people",
+                suffix: ".",
+                targetWord: "crowd",
+                distractors: ["musicians", "versatile", "superb"]
+            },
+            {
+                prefix: "The waiting time was ",
+                blandPhrase: "too long",
+                suffix: ".",
+                targetWord: "excessive",
+                distractors: ["irritating", "superb", "crowd"]
+            },
+            {
+                prefix: "There were five ",
+                blandPhrase: "people playing instruments",
+                suffix: ".",
+                targetWord: "musicians",
+                distractors: ["versatile", "ominous", "crowd"]
+            },
+            {
+                prefix: "The stage was ",
+                blandPhrase: "not interesting",
+                suffix: ".",
+                targetWord: "unremarkable",
+                distractors: ["versatile", "galvanized", "superb"]
+            },
+            {
+                prefix: "The band was very ",
+                blandPhrase: "able to do many things",
+                suffix: ".",
+                targetWord: "versatile",
+                distractors: ["ominous", "excessive", "irritating"]
+            }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+
+        // DOM Elements
+        const headlineText = document.getElementById('headline-text');
+        const wordCloud = document.getElementById('word-cloud');
+        const progressTracker = document.getElementById('progress-tracker');
+
+        // --- AUDIO SYSTEM ---
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playDingSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+            osc.frequency.exponentialRampToValueAtTime(1760, audioCtx.currentTime + 0.1); // A6
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.2);
+        }
+
+        function playErrorSound() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.3);
+            
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function playWinSound() {
+            initAudio();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.5);
+                osc.start(startTime);
+                osc.stop(startTime + 0.5);
+            });
+        }
+
+        // --- CORE LOGIC ---
+
+        function initGame() {
+            // Shuffle levels
+            editorData.sort(() => Math.random() - 0.5);
+            loadDraft(currentIndex);
+        }
+
+        function loadDraft(index) {
+            if (index >= editorData.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = editorData[index];
+            isAnimating = false;
+
+            // Update Progress
+            progressTracker.innerText = `Draft ${index + 1}/${editorData.length}`;
+
+            // Build Headline HTML
+            headlineText.innerHTML = `
+                ${data.prefix}
+                <span id="target-phrase" class="bland-phrase active">${data.blandPhrase}</span>
+                ${data.suffix}
+            `;
+
+            // Build Word Cloud
+            wordCloud.innerHTML = '';
+            const allOptions = [data.targetWord, ...data.distractors].sort(() => Math.random() - 0.5);
+            
+            allOptions.forEach(word => {
+                const pill = document.createElement('button');
+                pill.className = 'word-pill font-news';
+                pill.innerText = word;
+                pill.addEventListener('click', (e) => handlePillTap(e, pill, word));
+                wordCloud.appendChild(pill);
+            });
+        }
+
+        function handlePillTap(e, pillElement, word) {
+            if (isAnimating) return;
+            initAudio();
+
+            const data = editorData[currentIndex];
+
+            if (word === data.targetWord) {
+                // CORRECT
+                executeReplacement(pillElement, word);
+            } else {
+                // INCORRECT
+                playErrorSound();
+                pillElement.classList.add('shake-error');
+                setTimeout(() => pillElement.classList.remove('shake-error'), 400);
+            }
+        }
+
+        function executeReplacement(pillElement, word) {
+            isAnimating = true;
+            
+            // 1. Calculate Coordinates
+            const pillRect = pillElement.getBoundingClientRect();
+            const targetPhraseEl = document.getElementById('target-phrase');
+            const targetRect = targetPhraseEl.getBoundingClientRect();
+
+            // 2. Hide original pill to simulate it detaching
+            pillElement.style.opacity = '0';
+
+            // 3. Create Flying Clone
+            const clone = document.createElement('div');
+            clone.className = 'flying-pill font-news';
+            clone.innerText = word;
+            
+            // Start Pos (match original pill)
+            clone.style.width = `${pillRect.width}px`;
+            clone.style.height = `${pillRect.height}px`;
+            clone.style.left = `${pillRect.left}px`;
+            clone.style.top = `${pillRect.top}px`;
+            clone.style.fontSize = window.getComputedStyle(pillElement).fontSize;
+            
+            document.body.appendChild(clone);
+
+            // Force reflow
+            void clone.offsetWidth;
+
+            // 4. Set Destination (center over the target phrase)
+            // We want it to shrink down slightly and center over the blank
+            const targetFontSize = window.getComputedStyle(targetPhraseEl).fontSize;
+            
+            clone.style.left = `${targetRect.left + (targetRect.width/2) - (pillRect.width/2)}px`;
+            clone.style.top = `${targetRect.top - 5}px`; // slightly above the line
+            clone.style.fontSize = targetFontSize;
+
+            // 5. On Arrival
+            setTimeout(() => {
+                clone.remove();
+                
+                // Play ding
+                playDingSound();
+                
+                // Transform the target phrase into the upgraded word
+                targetPhraseEl.outerHTML = `<span class="upgraded-word">${word}</span>`;
+                
+                // Create sparkles at the impact point
+                createBurst(targetRect.left + (targetRect.width/2), targetRect.top + (targetRect.height/2));
+
+                // Proceed to next draft
+                setTimeout(() => {
+                    currentIndex++;
+                    loadDraft(currentIndex);
+                }, 1500); // Give user time to read the completed sentence
+
+            }, 500); // Matches CSS transition duration
+        }
+
+        function createBurst(x, y) {
+            for (let i = 0; i < 8; i++) {
+                const p = document.createElement('div');
+                p.className = 'sparkle';
+                p.style.left = `${x}px`;
+                p.style.top = `${y}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 30 + Math.random() * 50;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                p.style.setProperty('--tx', `${tx}px`);
+                p.style.setProperty('--ty', `${ty}px`);
+                p.style.animation = `burst 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 500);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            const modal = document.getElementById('end-modal');
+            const content = document.getElementById('modal-content');
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            setTimeout(() => {
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 50);
+        }
+
+        // Boot
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
